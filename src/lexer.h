@@ -139,6 +139,7 @@ bool lexer_init(Lexer *lexer, const char *path) {
 
 void lexer_close(Lexer *lexer) { free((void *)lexer->reader.reader); }
 
+// TODO: Improved rewind, since is not only about the reader...
 Reader lexer_save_reader(Lexer *lexer) { return lexer->reader; }
 void lexer_rewind_reader(Lexer *lexer, Reader reader) {
     lexer->reader = reader;
@@ -431,49 +432,33 @@ bool lexer_next_token(Lexer *lexer) {
     return parse_literal(lexer);
 }
 
-void printerr_stacktrace() {
-    void *buffer[100];
+#define stack_errprint() (fprintf(stderr, "%s:%d:0 %s()\n", __FILE__, __LINE__, __func__))
 
-    int nptrs = backtrace(buffer, 100);
-    char **strings = backtrace_symbols(buffer, nptrs);
-    if (strings == NULL) {
-        return;
-    }
-    for (size_t j = 0; j < nptrs; j++)
-        fprintf(stderr, "%s\n", strings[j]);
+#define lexer_expect_token_or_eof(l, t) do { \
+    if (lexer_next_token((l)) && (l)->token.type != (t)) {\
+        LEXER_ERROR_PRINT((l), "Expected token %s or eof but got token %d\n", _lexer_token_type_str(t), (l)->token.type);\
+        stack_errprint();\
+        exit(1);\
+    }\
+} while(0);
 
-    free(strings);
-}
+#define lexer_expect_token(l, t) do {\
+    if (!lexer_next_token((l)) || (l)->token.type != (t)) {\
+        LEXER_ERROR_PRINT((l), "Expected token %s but got token %s\n", _lexer_token_type_str((t)), _lexer_token_type_str((l)->token.type));\
+        stack_errprint();\
+        exit(1);\
+    }\
+} while (0);
 
-void lexer_expect_token_or_eof(Lexer *lexer, TokenType type) {
-    if (!lexer_next_token(lexer)) {
-        return;
-    }
-    if (lexer->token.type != type) {
-        LEXER_ERROR_PRINT(lexer, "Expected token %s or eof but got token %d\n", _lexer_token_type_str(type),
-                          lexer->token.type);
-        printerr_stacktrace();
-        assert(0 && "expected token");
-    }
-}
 
-void lexer_expect_token(Lexer *lexer, TokenType type) {
-    if (!lexer_next_token(lexer) || lexer->token.type != type) {
-        LEXER_ERROR_PRINT(lexer, "Expected token %s but got token %s\n", _lexer_token_type_str(type),
-                          _lexer_token_type_str(lexer->token.type));
-        printerr_stacktrace();
-        assert(0 && "expected token");
-    }
-}
-
-void lexer_expect_literal(Lexer *lexer, char value) {
-    lexer_expect_token(lexer, T_LITERAL);
-    if (lexer->token.literal_value != value) {
-        LEXER_ERROR_PRINT(lexer, "Expected literal %c but got literal %c\n", value, lexer->token.literal_value);
-        printerr_stacktrace();
-        assert(0 && "expected token");
-    }
-}
+#define lexer_expect_literal(l, v) do {\
+    lexer_expect_token((l), T_LITERAL);\
+    if ((l)->token.literal_value != (v)) {\
+        LEXER_ERROR_PRINT((l), "Expected literal %c but got literal %c\n", (v), (l)->token.literal_value);\
+        stack_errprint();\
+        exit(1);\
+    }\
+} while(0);
 
 char lexer_peek_next_char(Lexer *lexer) {
     Reader r = lexer_save_reader(lexer);
