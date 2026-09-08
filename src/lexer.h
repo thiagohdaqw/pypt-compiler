@@ -59,6 +59,8 @@ typedef struct token {
 
     char string_value[STRING_MAX_LENGTH + 1];
     int string_size;
+
+    long indentation;
 } Token;
 
 typedef struct reader {
@@ -67,6 +69,10 @@ typedef struct reader {
     long size;
     long row;
     long col;
+
+    long indentation;
+    long lastIndentation;
+    TokenType lastType;
 } Reader;
 
 typedef struct lexer {
@@ -98,6 +104,7 @@ Token lexer_peek_next_token(Lexer *lexer);
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>
+#include <execinfo.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -113,6 +120,7 @@ Token lexer_peek_next_token(Lexer *lexer);
 bool lexer_is_eof(Lexer *lexer) { return is_eof(lexer); }
 
 char lexer_peek_next_char(Lexer *lexer);
+char *_lexer_token_type_str(TokenType type);
 
 bool lexer_init(Lexer *lexer, const char *path) {
     memset(lexer, 0, sizeof(*lexer));
@@ -132,16 +140,28 @@ bool lexer_init(Lexer *lexer, const char *path) {
 void lexer_close(Lexer *lexer) { free((void *)lexer->reader.reader); }
 
 Reader lexer_save_reader(Lexer *lexer) { return lexer->reader; }
-void lexer_rewind_reader(Lexer *lexer, Reader reader) { lexer->reader = reader; }
+void lexer_rewind_reader(Lexer *lexer, Reader reader) {
+    lexer->reader = reader;
+    lexer->token.type = reader.lastType;
+    lexer->token.indentation = reader.lastIndentation;
+}
 
 static char next_char(Lexer *lexer) {
     if (lexer->reader.position >= 0 && get_char(lexer) == '\n') {
         lexer->reader.row++;
         lexer->reader.col = 0;
+        lexer->reader.indentation = 0;
     }
     lexer->reader.col++;
     lexer->reader.position++;
-    return is_eof(lexer) ? 0 : get_char(lexer);
+    if (is_eof(lexer)) {
+        return 0;
+    }
+    char c = get_char(lexer);
+    if (c == '\t') {
+        lexer->reader.indentation++;
+    }
+    return get_char(lexer);
 }
 
 static bool skip_space(Lexer *lexer) {
@@ -319,9 +339,7 @@ static bool parse_identifier(Lexer *lexer) {
     lexer->token.identifier_value[lexer->token.identifier_size] = 0;
 
     char *id = lexer->token.identifier_value;
-    if (strcmp(id, "fim") == 0) {
-        lexer->token.type = T_END;
-    } else if (strcmp(id, "func") == 0) {
+    if (strcmp(id, "func") == 0) {
         lexer->token.type = T_FUNC;
     } else if (strcmp(id, "se") == 0) {
         lexer->token.type = T_IF;
@@ -372,6 +390,9 @@ static bool parse_number(Lexer *lexer, int factor) {
 }
 
 bool lexer_next_token(Lexer *lexer) {
+    lexer->reader.lastType = lexer->token.type;
+    lexer->reader.lastIndentation = lexer->token.indentation;
+
     lexer->token.type = T_EOF;
 
     next_char(lexer);
@@ -383,6 +404,16 @@ bool lexer_next_token(Lexer *lexer) {
     if (get_char(lexer) == '\n') {
         lexer->token.type = T_NEW_LINE;
         return true;
+    }
+
+    if (lexer->reader.lastType == T_NEW_LINE) {
+        lexer->token.indentation = lexer->reader.indentation;
+        printf("IND => %d\n", lexer->token.indentation);
+        if (lexer->token.indentation < lexer->reader.lastIndentation) {
+            printf("  END\n", lexer->token.indentation);
+            lexer->token.type = T_END;
+            return true;
+        }
     }
 
     if (isdigit(get_char(lexer))) {
@@ -400,9 +431,37 @@ bool lexer_next_token(Lexer *lexer) {
     return parse_literal(lexer);
 }
 
+void printerr_stacktrace() {
+    void *buffer[100];
+
+    int nptrs = backtrace(buffer, 100);
+    char **strings = backtrace_symbols(buffer, nptrs);
+    if (strings == NULL) {
+        return;
+    }
+    for (size_t j = 0; j < nptrs; j++)
+        fprintf(stderr, "%s\n", strings[j]);
+
+    free(strings);
+}
+
+void lexer_expect_token_or_eof(Lexer *lexer, TokenType type) {
+    if (!lexer_next_token(lexer)) {
+        return;
+    }
+    if (lexer->token.type != type) {
+        LEXER_ERROR_PRINT(lexer, "Expected token %s or eof but got token %d\n", _lexer_token_type_str(type),
+                          lexer->token.type);
+        printerr_stacktrace();
+        assert(0 && "expected token");
+    }
+}
+
 void lexer_expect_token(Lexer *lexer, TokenType type) {
     if (!lexer_next_token(lexer) || lexer->token.type != type) {
-        LEXER_ERROR_PRINT(lexer, "Expected token %d but got token %d\n", type, lexer->token.type);
+        LEXER_ERROR_PRINT(lexer, "Expected token %s but got token %s\n", _lexer_token_type_str(type),
+                          _lexer_token_type_str(lexer->token.type));
+        printerr_stacktrace();
         assert(0 && "expected token");
     }
 }
@@ -411,6 +470,7 @@ void lexer_expect_literal(Lexer *lexer, char value) {
     lexer_expect_token(lexer, T_LITERAL);
     if (lexer->token.literal_value != value) {
         LEXER_ERROR_PRINT(lexer, "Expected literal %c but got literal %c\n", value, lexer->token.literal_value);
+        printerr_stacktrace();
         assert(0 && "expected token");
     }
 }
@@ -430,6 +490,86 @@ Token lexer_peek_next_token(Lexer *lexer) {
     lexer->token = t;
     lexer_rewind_reader(lexer, r);
     return next_token;
+}
+
+char *_lexer_token_type_str(TokenType type) {
+    switch (type) {
+    case T_EOF:
+        return "EOF";
+    case T_NEW_LINE:
+        return "NEW_LINE";
+    case T_CHAR:
+        return "CHAR";
+    case T_STRING:
+        return "STRING";
+    case T_LITERAL:
+        return "LITERAL";
+    case T_IDENTIFIER:
+        return "IDENTIFIER";
+    case T_LONG:
+        return "LONG";
+    case T_DOUBLE:
+        return "DOUBLE";
+    case T_PLUS:
+        return "PLUS";
+    case T_MINUS:
+        return "MINUS";
+    case T_MULT:
+        return "MULT";
+    case T_DIV:
+        return "DIV";
+    case T_POW:
+        return "POW";
+    case T_OPAREN:
+        return "OPAREN";
+    case T_CPAREN:
+        return "CPAREN";
+    case T_OBRACKET:
+        return "OBRACKET";
+    case T_CBRACKET:
+        return "CBRACKET";
+    case T_ASSIGN:
+        return "ASSIGN";
+    case T_EQUAL:
+        return "EQUAL";
+    case T_NEQUAL:
+        return "NEQUAL";
+    case T_LESS:
+        return "LESS";
+    case T_LEQUAL:
+        return "LEQUAL";
+    case T_GREATER:
+        return "GREATER";
+    case T_GEQUAL:
+        return "GEQUAL";
+    case T_END:
+        return "END";
+    case T_FUNC:
+        return "FUNC";
+    case T_EXPORT:
+        return "EXPORT";
+    case T_IF:
+        return "IF";
+    case T_ELSE:
+        return "ELSE";
+    case T_WHILE:
+        return "WHILE";
+    case T_RETURN:
+        return "RETURN";
+    case T_DEREF:
+        return "DEREF";
+    case T_AND:
+        return "AND";
+    case T_OR:
+        return "OR";
+    case T_SHIFTL:
+        return "SHIFTL";
+    case T_SHIFTR:
+        return "SHIFTR";
+    default:
+        fprintf(stderr, "Not implemented type: %d\n", type);
+        assert(0 && "not implemented");
+    }
 }
 
 #endif //__LEXER_H_IMP__

@@ -1,11 +1,8 @@
 exporte func escreva(texto):
-    printf("%s", texto) 
-fim
+	printf("%s", texto)
 
 exporte func escrevaf(formato, a, b, c, d, f):
-    printf(formato, a, b, c, d, f)
-fim
+	printf(formato, a, b, c, d, f)
 
 exporte func escreval(texto):
-    printf("%s\n", texto) 
-fim
+	printf("%s\n", texto)

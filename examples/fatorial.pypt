@@ -4,10 +4,10 @@ func fatorial(n):
     enquanto i <= n:
         resultado = resultado * i
         i = i+1
-    fim
+    
     
     retorne resultado
-fim
+
 
 escrevaf("Fatorial de 1 é %d\n", fatorial(1))
 escrevaf("Fatorial de 2 é %d\n", fatorial(2))

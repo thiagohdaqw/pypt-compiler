@@ -482,7 +482,7 @@ static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end) {
         Reader r = lexer_save_reader(lexer);
         ExprNode *node = parser_parse_expression(lexer, arena);
         if (node == NULL) {
-            if (lexer->token.type == end || lexer->token.type == T_END) {
+            if (lexer->token.type == end || lexer->token.type == T_END || lexer->token.type == T_EOF) {
                 lexer_rewind_reader(lexer, r);
                 return block;
             }
@@ -511,12 +511,13 @@ static ExprNode *_parse_func(Lexer *lexer, Arena *arena) {
         }
         lexer_expect_literal(lexer, ',');
     }
+    printf("aaaa: %c %s\n", lexer_peek_next_char(lexer), _lexer_token_type_str(lexer->reader.lastType));
     lexer_expect_token(lexer, T_CPAREN);
     lexer_expect_literal(lexer, ':');
 
     func->first = _parse_block(lexer, arena, T_END);
 
-    lexer_expect_token(lexer, T_END);
+    lexer_expect_token_or_eof(lexer, T_END);
     return func;
 }
 
@@ -590,7 +591,7 @@ static ExprNode *_parse_if(Lexer *lexer, Arena *arena) {
         else_node = _parse_block(lexer, arena, T_END);
     }
 
-    lexer_expect_token(lexer, T_END);
+    lexer_expect_token_or_eof(lexer, T_END);
 
     return node_if(arena, condition_node, then_node, else_node);
 }
@@ -602,7 +603,7 @@ static ExprNode *_parse_while(Lexer *lexer, Arena *arena) {
 
     ExprNode *body = _parse_block(lexer, arena, T_END);
 
-    lexer_expect_token(lexer, T_END);
+    lexer_expect_token_or_eof(lexer, T_END);
     return node_while(arena, condition, body);
 }
 
