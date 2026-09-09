@@ -1,41 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "interpreter.h"
 #include "lexer.h"
 #include "parser.h"
 #include "utils/arena.h"
-#define STB_DS_IMPLEMENTATION
 #include "compiler.h"
 #include "utils/file.h"
+#define STB_DS_IMPLEMENTATION
 #include "utils/stb_ds.h"
-
-int interpret(int argc, char **argv) {
-    Lexer lexer = {0};
-    if (!lexer_init(&lexer, argv[1])) {
-        return 1;
-    }
-
-    Arena arena = arena_create(4 * 1024);
-    Arena temp_arena = arena_create(4 * 1024);
-
-    Interpreter interpreter = interpreter_create(&arena, &temp_arena);
-
-    while (1) {
-        ExprNode *expr = parser_parse_expression(&lexer, &arena);
-        if (expr == NULL) {
-            if (lexer_is_eof(&lexer)) break;
-            continue;
-        }
-        interpreter_append(&interpreter, expr);
-    }
-
-    int ret = interpreter_eval(&interpreter);
-
-    arena_destroy(&arena);
-
-    return ret;
-}
 
 int compile(int argc, char **argv) {
     CompilerConfig config = {
@@ -71,7 +43,7 @@ int compile(int argc, char **argv) {
             if (lexer_is_eof(&lexer)) break;
             continue;
         }
-        parser_print_expression(expr);
+        // parser_print_expression(expr);
         compiler_append_expression(&compiler, expr);
     }
 
@@ -88,9 +60,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[MAIN]: No file path specified\n");
         fprintf(stderr, "[MAIN]: Usage: %s <file_path>\n", argv[0]);
         return 1;
-    }
-    if (0) {
-        return interpret(argc, argv);
     }
     if (1) {
         return compile(argc, argv);

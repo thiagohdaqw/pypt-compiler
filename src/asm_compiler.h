@@ -87,6 +87,8 @@ bool asm_compiler_compile(AsmCompiler *c, const char *object_output_path);
 #ifndef __ASM_COMPILER_IMP__
 #define __ASM_COMPILER_IMP__
 
+#include "utils/stb_ds.h"
+
 #define WORD64 0
 #define WORD32 1
 #define WORD16 2
