@@ -511,7 +511,6 @@ static ExprNode *_parse_func(Lexer *lexer, Arena *arena) {
         }
         lexer_expect_literal(lexer, ',');
     }
-    printf("aaaa: %c %s\n", lexer_peek_next_char(lexer), _lexer_token_type_str(lexer->reader.lastType));
     lexer_expect_token(lexer, T_CPAREN);
     lexer_expect_literal(lexer, ':');
 

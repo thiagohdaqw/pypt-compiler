@@ -64,7 +64,7 @@ typedef struct token {
 } Token;
 
 typedef struct reader {
-    char *reader;
+    char *buffer;
     long position;
     long size;
     long row;
@@ -81,6 +81,7 @@ typedef struct lexer {
     Token token;
     Reader reader;
 } Lexer;
+
 
 #define LEXER_ERROR_PRINT(l, fmt, ...)                                                                                 \
     fprintf(stderr, "[ERROR]: %s:%d:%d => " fmt, l->path, l->reader.row + 1, l->reader.col, ##__VA_ARGS__)
@@ -110,9 +111,9 @@ Token lexer_peek_next_token(Lexer *lexer);
 #include <stdlib.h>
 #include <string.h>
 
-#define get_char(l) (l->reader.reader[l->reader.position])
+#define get_char(l) (l->reader.buffer[l->reader.position])
 #define is_eof(l)                                                                                                      \
-    ((!l->reader.reader || l->reader.position >= l->reader.size || l->reader.position >= 0 && get_char(l) == 0))
+    ((!l->reader.buffer || l->reader.position >= l->reader.size || l->reader.position >= 0 && get_char(l) == 0))
 #define is_identifier_char(c) (isalnum(c) || (c) == '_')
 
 #define char_to_int(c) ((c) - '0')
@@ -126,10 +127,10 @@ bool lexer_init(Lexer *lexer, const char *path) {
     memset(lexer, 0, sizeof(*lexer));
 
     lexer->path = path;
-    lexer->reader.reader = file_read(path, &lexer->reader.size);
+    lexer->reader.buffer = file_read(path, &lexer->reader.size);
     lexer->reader.position = -1;
 
-    if (!lexer->reader.reader || lexer->reader.size <= 0) {
+    if (!lexer->reader.buffer || lexer->reader.size <= 0) {
         LEXER_ERROR_PRINT(lexer, "Failed to read %s: %s\n", path, strerror(errno));
         return false;
     }
@@ -137,10 +138,13 @@ bool lexer_init(Lexer *lexer, const char *path) {
     return true;
 }
 
-void lexer_close(Lexer *lexer) { free((void *)lexer->reader.reader); }
+void lexer_close(Lexer *lexer) { free((void *)lexer->reader.buffer); }
 
-// TODO: Improved rewind, since is not only about the reader...
-Reader lexer_save_reader(Lexer *lexer) { return lexer->reader; }
+Reader lexer_save_reader(Lexer *lexer) {
+    lexer->reader.lastType = lexer->token.type;
+    lexer->reader.indentation = lexer->token.indentation;
+    return lexer->reader;
+}
 void lexer_rewind_reader(Lexer *lexer, Reader reader) {
     lexer->reader = reader;
     lexer->token.type = reader.lastType;
@@ -162,7 +166,7 @@ static char next_char(Lexer *lexer) {
     if (c == '\t') {
         lexer->reader.indentation++;
     }
-    return get_char(lexer);
+    return c;
 }
 
 static bool skip_space(Lexer *lexer) {
@@ -362,7 +366,7 @@ static bool parse_identifier(Lexer *lexer) {
 }
 
 static bool parse_number(Lexer *lexer, int factor) {
-    char *start = &lexer->reader.reader[lexer->reader.position];
+    char *start = &lexer->reader.buffer[lexer->reader.position];
     bool isDouble = false;
 
     while (1) {
