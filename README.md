@@ -1,4 +1,51 @@
-## TODO
+## PyPT
+
+### Exemplos
+
+- Fibonacci
+```rust
+func fibonacci(n):
+	a = 0
+	b = 1
+	tmp = 0
+
+	escrevaf("%d ", b)
+
+	i = 0
+	enquanto i < n:
+		tmp = a + b
+		a = b
+		b = tmp
+		i = i+1
+		escrevaf("%d ", b)
+ 
+
+	escreva("\n")
+
+
+
+escreval("Sequencia de fibonacci de 20 elementos")
+fibonacci(20)
+```
+
+- Fatorial
+```rust
+func fatorial(n):
+	resultado = 1
+	i = 1
+	enquanto i <= n:
+		resultado = resultado * i
+		i = i+1
+	
+
+	retorne resultado
+
+escrevaf("Fatorial de 5 é %d\n", fatorial(5))
+```
+
+- [Raylib](examples/raylib/README.md)
+
+### TODO
 
 - [-] - Variaveis
   - [x] - Inteiro 64bits
@@ -37,7 +84,7 @@
     - [] - leia()
 - [] - Melhorias
   - [] - Se assemelhar a sintaxe do python
-    - [] - Remover necessidade de colocar 'fim' no final dos blocos
+    - [x] - Remover necessidade de colocar 'fim' no final dos blocos
     - [] - Adicionar : no senao
   - [] - Mensagens de erro com arquivo, linha e coluna
   - [] - Traduzir enums
