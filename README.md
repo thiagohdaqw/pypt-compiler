@@ -42,7 +42,7 @@ func fatorial(n):
 
 escrevaf("Fatorial de 5 é %d\n", fatorial(5))
 ```
-
+- [Rule110](examples/rule110.pypt)
 - [Raylib](examples/raylib/README.md)
 
 ### TODO
