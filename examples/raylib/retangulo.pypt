@@ -25,26 +25,26 @@ velocidade_x = 2
 velocidade_y = 2
 
 enquanto WindowShouldClose() == 0:
-    novo_x = x + velocidade_x
-    novo_y = y + velocidade_y
+	novo_x = x + velocidade_x
+	novo_y = y + velocidade_y
 
-    se novo_x <= 0 ou novo_x + retangulo_tamanho >= altura:
-        velocidade_x = velocidade_x * -1
-    fim
-    se novo_y <= 0 ou novo_y + retangulo_tamanho >= largura:
-        velocidade_y = velocidade_y * -1
-    fim
+	se novo_x <= 0 ou novo_x + retangulo_tamanho >= altura:
+		velocidade_x = velocidade_x * -1
 
-    x = x+velocidade_x
-    y = y+velocidade_y
+	se novo_y <= 0 ou novo_y + retangulo_tamanho >= largura:
+		velocidade_y = velocidade_y * -1
 
 
-    BeginDrawing()
-    ClearBackground(gray[0])
+	x = x+velocidade_x
+	y = y+velocidade_y
 
-    DrawRectangle(x, y, retangulo_tamanho, retangulo_tamanho, red[0])
 
-    EndDrawing()
-fim
+	BeginDrawing()
+	ClearBackground(gray[0])
+
+	DrawRectangle(x, y, retangulo_tamanho, retangulo_tamanho, red[0])
+
+	EndDrawing()
+
 
 CloseWindow()

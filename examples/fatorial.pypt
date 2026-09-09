@@ -1,12 +1,12 @@
 func fatorial(n):
-    resultado = 1
-    i = 1
-    enquanto i <= n:
-        resultado = resultado * i
-        i = i+1
-    
-    
-    retorne resultado
+	resultado = 1
+	i = 1
+	enquanto i <= n:
+		resultado = resultado * i
+		i = i+1
+	
+
+	retorne resultado
 
 
 escrevaf("Fatorial de 1 é %d\n", fatorial(1))
