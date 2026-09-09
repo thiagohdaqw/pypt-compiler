@@ -49,6 +49,8 @@ typedef struct func_args_t {
 typedef struct op_node_t {
     ExprType type;
 
+    long indentation;
+
     double number_value;
     int length;
     char char_value;
@@ -74,213 +76,230 @@ ExprNode *parser_parse_expression(Lexer *lexer, Arena *arena);
 void parser_print_expression(ExprNode *expr);
 ExprNode *parser_eval_expr(ExprNode *expr, Arena *a);
 
-ExprNode *node_number(Arena *a, double value);
-ExprNode *node_minus(Arena *a, ExprNode *right);
-ExprNode *node_op(Arena *a, TokenType op, ExprNode *left, ExprNode *right);
-ExprNode *node_identifier(Arena *a, const char *value);
-
 #endif // __PARSER_H_INCLUDED__
 
 #ifndef __PARSER_H_IMP__
 #define __PARSER_H_IMP__
 
+#define min(a, b) ((a) < (b) ? (a) : (b))
+
 #include "utils/array.h"
 
-ExprNode *node_number(Arena *a, double value) {
+ExprNode *node_number(Arena *a, double value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_NUMBER;
     node->number_value = value;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_plus(Arena *a, ExprNode *left, ExprNode *right) {
+ExprNode *node_plus(Arena *a, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_PLUS;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_minus(Arena *a, ExprNode *value) {
+ExprNode *node_minus(Arena *a, ExprNode *value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_MINUS;
     node->first = value;
+    node->indentation;
     return node;
 }
 
-ExprNode *node_mult(Arena *a, ExprNode *left, ExprNode *right) {
+ExprNode *node_mult(Arena *a, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_MULT;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_div(Arena *a, ExprNode *left, ExprNode *right) {
+ExprNode *node_div(Arena *a, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_DIV;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_pow(Arena *a, ExprNode *left, ExprNode *right) {
+ExprNode *node_pow(Arena *a, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_POW;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_binop(Arena *a, TokenType type, ExprNode *left, ExprNode *right) {
+ExprNode *node_binop(Arena *a, TokenType type, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = type;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *_node_identifier(Arena *a, const char *value, int size) {
+ExprNode *_node_identifier(Arena *a, const char *value, int size, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_IDENTIFIER;
     node->string_value = arena_strdup(a, value);
     node->size = size;
+    node->indentation = indentation;
     return node;
 }
-ExprNode *node_identifier(Arena *a, const char *value) { return _node_identifier(a, value, 0); }
+ExprNode *node_identifier(Arena *a, const char *value, long indentation) { return _node_identifier(a, value, 0, indentation); }
 
-ExprNode *node_assign(Arena *a, ExprNode *left, ExprNode *right) {
+ExprNode *node_assign(Arena *a, ExprNode *left, ExprNode *right, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_ASSIGN;
     node->first = left;
     node->second = right;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_string(Arena *a, const char *value) {
+ExprNode *node_string(Arena *a, const char *value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_STRING;
     node->string_value = arena_strdup(a, value);
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_char(Arena *a, char value) {
+ExprNode *node_char(Arena *a, char value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_CHAR;
     node->char_value = value;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_funcall(Arena *a, const char *identifier) {
+ExprNode *node_funcall(Arena *a, const char *identifier, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->string_value = arena_strdup(a, identifier);
     node->args.items = NULL;
     node->args.capacity = 0;
     node->args.count = 0;
     node->type = P_FUNC_CALL;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_array(Arena *a, ExprNode *id, ExprNode *index) {
+ExprNode *node_array(Arena *a, ExprNode *id, ExprNode *index, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->first = id;
     node->second = index;
     node->type = P_ARRAY;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_index(Arena *a, ExprNode *address, ExprNode *index) {
+ExprNode *node_index(Arena *a, ExprNode *address, ExprNode *index, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->first = address;
     node->second = index;
     node->type = P_INDEX;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_deref(Arena *a, ExprNode *value) {
+ExprNode *node_deref(Arena *a, ExprNode *value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->first = value;
     node->type = P_DEREF;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_func(Arena *a, const char *identifier) {
+ExprNode *node_func(Arena *a, const char *identifier, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->string_value = arena_strdup(a, identifier);
     node->items = NULL;
     node->capacity = 0;
     node->count = 0;
     node->type = P_FUNC;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_block(Arena *a) {
+ExprNode *node_block(Arena *a, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_BLOCK;
     node->items = NULL;
     node->count = 0;
     node->capacity = 0;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_if(Arena *a, ExprNode *condition_node, ExprNode *then_node, ExprNode *else_node) {
+ExprNode *node_if(Arena *a, ExprNode *condition_node, ExprNode *then_node, ExprNode *else_node, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_IF;
     node->first = condition_node;
     node->second = then_node;
     node->third = else_node;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_while(Arena *a, ExprNode *condition, ExprNode *body) {
+ExprNode *node_while(Arena *a, ExprNode *condition, ExprNode *body, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_WHILE;
     node->first = condition;
     node->second = body;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_return(Arena *a, ExprNode *return_value) {
+ExprNode *node_return(Arena *a, ExprNode *return_value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_RETURN;
     node->first = return_value;
+    node->indentation = indentation;
     return node;
 }
 
-ExprNode *node_op(Arena *a, TokenType op, ExprNode *left, ExprNode *right) {
+ExprNode *node_op(Arena *a, TokenType op, ExprNode *left, ExprNode *right, long indentation) {
     switch (op) {
     case T_PLUS:
-        return node_plus(a, left, right);
+        return node_plus(a, left, right, indentation);
     case T_MINUS:
-        return node_plus(a, left, node_minus(a, right));
+        return node_plus(a, left, node_minus(a, right, indentation), indentation);
     case T_MULT:
-        return node_mult(a, left, right);
+        return node_mult(a, left, right, indentation);
     case T_DIV:
-        return node_div(a, left, right);
+        return node_div(a, left, right, indentation);
     case T_POW:
-        return node_pow(a, left, right);
+        return node_pow(a, left, right, indentation);
     case T_ASSIGN:
-        return node_assign(a, left, right);
+        return node_assign(a, left, right, indentation);
     case T_AND:
-        return node_binop(a, P_AND, left, right);
+        return node_binop(a, P_AND, left, right, indentation);
     case T_OR:
-        return node_binop(a, P_OR, left, right);
+        return node_binop(a, P_OR, left, right, indentation);
     case T_EQUAL:
-        return node_binop(a, P_EQUAL, left, right);
+        return node_binop(a, P_EQUAL, left, right, indentation);
     case T_NEQUAL:
-        return node_binop(a, P_NEQUAL, left, right);
+        return node_binop(a, P_NEQUAL, left, right, indentation);
     case T_LESS:
-        return node_binop(a, P_LESS, left, right);
+        return node_binop(a, P_LESS, left, right, indentation);
     case T_LEQUAL:
-        return node_binop(a, P_LEQUAL, left, right);
+        return node_binop(a, P_LEQUAL, left, right, indentation);
     case T_GREATER:
-        return node_binop(a, P_GREATER, left, right);
+        return node_binop(a, P_GREATER, left, right, indentation);
     case T_GEQUAL:
-        return node_binop(a, P_GEQUAL, left, right);
+        return node_binop(a, P_GEQUAL, left, right, indentation);
     case T_SHIFTL:
-        return node_binop(a, P_SHIFTL, left, right);
+        return node_binop(a, P_SHIFTL, left, right, indentation);
     case T_SHIFTR:
-        return node_binop(a, P_SHIFTR, left, right);
+        return node_binop(a, P_SHIFTR, left, right, indentation);
     default:
         fprintf(stderr, "Unexpected op node type: %d\n", op);
         assert(0 && "Unexpected op node type");
@@ -356,18 +375,18 @@ static ExprNode *_parse_prefix(Lexer *lexer, Arena *arena) {
     case T_LITERAL:
         switch (lexer->token.literal_value) {
         case '-':
-            return node_minus(arena, _parser_expression(lexer, arena, 70));
+            return node_minus(arena, _parser_expression(lexer, arena, 70), lexer->token.indentation);
         default:
             return NULL;
         }
     case T_LONG:
-        return node_number(arena, (double)lexer->token.long_value);
+        return node_number(arena, (double)lexer->token.long_value, lexer->token.indentation);
     case T_DOUBLE:
-        return node_number(arena, lexer->token.double_value);
+        return node_number(arena, lexer->token.double_value, lexer->token.indentation);
     case T_CHAR:
-        return node_char(arena, lexer->token.char_value);
+        return node_char(arena, lexer->token.char_value, lexer->token.indentation);
     case T_STRING:
-        return node_string(arena, lexer->token.string_value);
+        return node_string(arena, lexer->token.string_value, lexer->token.indentation);
     case T_IDENTIFIER:
         return _parse_identifier(lexer, arena);
     case T_FUNC:
@@ -381,7 +400,7 @@ static ExprNode *_parse_prefix(Lexer *lexer, Arena *arena) {
     case T_RETURN:
         return _parse_return(lexer, arena);
     case T_MINUS:
-        return node_minus(arena, _parser_expression(lexer, arena, 0));
+        return node_minus(arena, _parser_expression(lexer, arena, 0), lexer->token.indentation);
     case T_OPAREN: {
         ExprNode *value = parser_parse_expression(lexer, arena);
         lexer_expect_token(lexer, T_CPAREN);
@@ -389,7 +408,7 @@ static ExprNode *_parse_prefix(Lexer *lexer, Arena *arena) {
     }
     case T_MULT: {
         ExprNode *value = _parser_expression(lexer, arena, get_infix_power(T_DEREF));
-        return node_deref(arena, value);
+        return node_deref(arena, value, lexer->token.indentation);
     }
     default:
         LEXER_ERROR_PRINT(lexer, "Unexpected unop type: %d\n", lexer->token.type);
@@ -437,7 +456,7 @@ static ExprNode *_parser_expression(Lexer *lexer, Arena *arena, int power) {
                 LEXER_ERROR_PRINT(lexer, "Unexpected token after %c\n", op);
                 exit(1);
             }
-            left = node_op(arena, op, left, right);
+            left = node_op(arena, op, left, right, left->indentation);
         } break;
         case T_ASSIGN: {
             if (get_infix_power(T_ASSIGN) < power) goto rewind;
@@ -452,14 +471,14 @@ static ExprNode *_parser_expression(Lexer *lexer, Arena *arena, int power) {
                 LEXER_ERROR_PRINT(lexer, "Unexpected token to assign\n");
                 exit(1);
             }
-            return node_assign(arena, left, right);
+            return node_assign(arena, left, right, left->indentation);
         }
         case T_LITERAL:
             switch (lexer->token.literal_value) {
             case '[':
                 ExprNode *index = parser_parse_expression(lexer, arena);
                 lexer_expect_literal(lexer, ']');
-                left = node_index(arena, left, index);
+                left = node_index(arena, left, index, left->indentation);
                 break;
             default:
                 goto rewind;
@@ -476,8 +495,8 @@ rewind:
 
 ExprNode *parser_parse_expression(Lexer *lexer, Arena *arena) { _parser_expression(lexer, arena, 0); }
 
-static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end) {
-    ExprNode *block = node_block(arena);
+static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end, long indentation) {
+    ExprNode *block = node_block(arena, indentation);
     while (1) {
         Reader r = lexer_save_reader(lexer);
         ExprNode *node = parser_parse_expression(lexer, arena);
@@ -492,6 +511,14 @@ static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end) {
             LEXER_ERROR_PRINT(lexer, "Unexpected end of block: %d\n", lexer->token.type);
             assert(0 && "Unexpected end of block");
         }
+        if (node->indentation > indentation) {
+            LEXER_ERROR_PRINT(lexer, "Unexpected indentation. Expected %d but got %d\n", indentation, node->indentation);
+            assert(0 && "Unexpected indentation");
+        }
+        if (node->indentation < indentation) {
+            lexer_rewind_reader(lexer, r);
+            return block;
+        }
         da_append(block, node);
     }
     assert(0 && "Unreachable");
@@ -499,7 +526,8 @@ static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end) {
 
 static ExprNode *_parse_func(Lexer *lexer, Arena *arena) {
     lexer_expect_token(lexer, T_IDENTIFIER);
-    ExprNode *func = node_func(arena, lexer->token.identifier_value);
+    ExprNode *func = node_func(arena, lexer->token.identifier_value, lexer->token.indentation);
+    long indentation = lexer->token.indentation;
     lexer_expect_token(lexer, T_OPAREN);
 
     while (lexer_peek_next_char(lexer) != ')') {
@@ -514,9 +542,7 @@ static ExprNode *_parse_func(Lexer *lexer, Arena *arena) {
     lexer_expect_token(lexer, T_CPAREN);
     lexer_expect_literal(lexer, ':');
 
-    func->first = _parse_block(lexer, arena, T_END);
-
-    lexer_expect_token_or_eof(lexer, T_END);
+    func->first = _parse_block(lexer, arena, T_END, indentation + 1);
     return func;
 }
 
@@ -528,7 +554,7 @@ static ExprNode *_parse_export(Lexer *lexer, Arena *arena) {
 }
 
 static ExprNode *_parse_identifier(Lexer *lexer, Arena *arena) {
-    ExprNode *id = _node_identifier(arena, lexer->token.identifier_value, 0);
+    ExprNode *id = _node_identifier(arena, lexer->token.identifier_value, 0, lexer->token.indentation);
 
     if (lexer_peek_next_char(lexer) == '<') {
         lexer_next_token(lexer);
@@ -550,7 +576,7 @@ static ExprNode *_parse_identifier(Lexer *lexer, Arena *arena) {
 
         Token next = lexer_peek_next_token(lexer);
         if (next.type == T_LITERAL && next.literal_value == ';') {
-            return node_array(arena, id, index);
+            return node_array(arena, id, index, lexer->token.indentation);
         } else {
             lexer_rewind_reader(lexer, reader);
             return id;
@@ -561,7 +587,7 @@ static ExprNode *_parse_identifier(Lexer *lexer, Arena *arena) {
 }
 
 ExprNode *_parse_funcall(Arena *arena, Lexer *lexer) {
-    ExprNode *funcall = node_funcall(arena, lexer->token.identifier_value);
+    ExprNode *funcall = node_funcall(arena, lexer->token.identifier_value, lexer->token.indentation);
     lexer_expect_token(lexer, T_OPAREN);
     while (lexer_peek_next_char(lexer) != ')') {
         ExprNode *arg = _parser_expression(lexer, arena, 0);
@@ -578,37 +604,37 @@ ExprNode *_parse_funcall(Arena *arena, Lexer *lexer) {
 }
 
 static ExprNode *_parse_if(Lexer *lexer, Arena *arena) {
+    long indentation = lexer->token.indentation;
     ExprNode *condition_node = parser_parse_expression(lexer, arena);
 
     lexer_expect_literal(lexer, ':');
 
-    ExprNode *then_node = _parse_block(lexer, arena, T_ELSE);
+    ExprNode *then_node = _parse_block(lexer, arena, T_ELSE, indentation+1);
 
     ExprNode *else_node = NULL;
     if (lexer_peek_next_token(lexer).type == T_ELSE) {
         lexer_next_token(lexer);
-        else_node = _parse_block(lexer, arena, T_END);
+        else_node = _parse_block(lexer, arena, T_END, indentation+1);
     }
 
-    lexer_expect_token_or_eof(lexer, T_END);
-
-    return node_if(arena, condition_node, then_node, else_node);
+    return node_if(arena, condition_node, then_node, else_node, indentation);
 }
 
 static ExprNode *_parse_while(Lexer *lexer, Arena *arena) {
+    long indentation = lexer->token.indentation;
     ExprNode *condition = parser_parse_expression(lexer, arena);
 
     lexer_expect_literal(lexer, ':');
 
-    ExprNode *body = _parse_block(lexer, arena, T_END);
+    ExprNode *body = _parse_block(lexer, arena, T_END, indentation+1);
 
-    lexer_expect_token_or_eof(lexer, T_END);
-    return node_while(arena, condition, body);
+    return node_while(arena, condition, body, indentation);
 }
 
 static ExprNode *_parse_return(Lexer *lexer, Arena *arena) {
+    long indentation = lexer->token.indentation;
     ExprNode *ret = parser_parse_expression(lexer, arena);
-    return node_return(arena, ret);
+    return node_return(arena, ret, indentation);
 }
 
 static void print_ws(int depth) {

@@ -70,9 +70,7 @@ typedef struct reader {
     long row;
     long col;
 
-    long indentation;
     long lastIndentation;
-    TokenType lastType;
 } Reader;
 
 typedef struct lexer {
@@ -140,14 +138,14 @@ bool lexer_init(Lexer *lexer, const char *path) {
 
 void lexer_close(Lexer *lexer) { free((void *)lexer->reader.buffer); }
 
+// TODO: IMPROVE THIS
 Reader lexer_save_reader(Lexer *lexer) {
-    lexer->reader.lastType = lexer->token.type;
-    lexer->reader.indentation = lexer->token.indentation;
+    lexer->reader.lastIndentation = lexer->token.indentation;
     return lexer->reader;
 }
+
 void lexer_rewind_reader(Lexer *lexer, Reader reader) {
     lexer->reader = reader;
-    lexer->token.type = reader.lastType;
     lexer->token.indentation = reader.lastIndentation;
 }
 
@@ -155,18 +153,10 @@ static char next_char(Lexer *lexer) {
     if (lexer->reader.position >= 0 && get_char(lexer) == '\n') {
         lexer->reader.row++;
         lexer->reader.col = 0;
-        lexer->reader.indentation = 0;
     }
     lexer->reader.col++;
     lexer->reader.position++;
-    if (is_eof(lexer)) {
-        return 0;
-    }
-    char c = get_char(lexer);
-    if (c == '\t') {
-        lexer->reader.indentation++;
-    }
-    return c;
+    return is_eof(lexer) ? 0 : get_char(lexer);
 }
 
 static bool skip_space(Lexer *lexer) {
@@ -175,8 +165,39 @@ static bool skip_space(Lexer *lexer) {
             return true;
         }
         next_char(lexer);
+
     }
     return !is_eof(lexer);
+}
+
+static void skip_empty_lines(Lexer *lexer) {
+    assert(get_char(lexer) == '\n');
+    while (1) {
+        Reader r = lexer_save_reader(lexer);
+        next_char(lexer);
+        skip_space(lexer);
+        if (is_eof(lexer) || get_char(lexer) != '\n') {
+            lexer_rewind_reader(lexer, r);
+            return;
+        }
+    }
+}
+
+static long count_indentation(Lexer *lexer) {
+    assert(get_char(lexer) == '\n');
+    next_char(lexer);
+    if (is_eof(lexer)) {
+        return 0;
+    }
+
+    long indentation = 0;
+    while (!is_eof(lexer) && (get_char(lexer) == '\t' || get_char(lexer) == ' ')) {
+        indentation++;
+        next_char(lexer);
+    }
+    lexer->reader.col--;
+    lexer->reader.position--;
+    return indentation;
 }
 
 static bool parse_char(Lexer *lexer) {
@@ -395,9 +416,6 @@ static bool parse_number(Lexer *lexer, int factor) {
 }
 
 bool lexer_next_token(Lexer *lexer) {
-    lexer->reader.lastType = lexer->token.type;
-    lexer->reader.lastIndentation = lexer->token.indentation;
-
     lexer->token.type = T_EOF;
 
     next_char(lexer);
@@ -407,18 +425,10 @@ bool lexer_next_token(Lexer *lexer) {
     if (!skip_space(lexer)) return false;
 
     if (get_char(lexer) == '\n') {
+        skip_empty_lines(lexer);
         lexer->token.type = T_NEW_LINE;
+        lexer->token.indentation = count_indentation(lexer);
         return true;
-    }
-
-    if (lexer->reader.lastType == T_NEW_LINE) {
-        lexer->token.indentation = lexer->reader.indentation;
-        printf("IND => %d\n", lexer->token.indentation);
-        if (lexer->token.indentation < lexer->reader.lastIndentation) {
-            printf("  END\n", lexer->token.indentation);
-            lexer->token.type = T_END;
-            return true;
-        }
     }
 
     if (isdigit(get_char(lexer))) {
