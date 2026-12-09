@@ -39,7 +39,6 @@ typedef struct {
 typedef struct cscope_t {
     CVarMap *vars;
     int frame_size;
-    size_t if_count;
     size_t block_count;
     size_t while_count;
     const char *identifier;
@@ -73,6 +72,8 @@ typedef struct {
     CScope main_scope;
 
     CVarMap *data;
+
+    size_t label_count;
 } AsmCompiler;
 
 AsmCompiler asm_compiler_create();
@@ -225,7 +226,7 @@ static int wordsize_value(int v) {
     case WORD32:
         return 4;
     case WORD16:
-        return 8;
+        return 2;
     case WORD8:
         return 1;
     default:
@@ -536,14 +537,6 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
         CNode *child = _compile_expression(c, scope, a, depth, expr->first, out_reg, word_size);
         fetch_node(c, a, depth, result->location.identifier, child);
         asm_fwrite(c, a, depth, "neg %s\n", result->location.identifier);
-        switch (result->location.type) {
-        case REG:
-            fetch_node(c, a, depth, result->location.identifier, child);
-            break;
-        case ADDR:
-        default:
-            assert(0 && "Location type not implemented");
-        }
         return result;
     }
     case P_SHIFTL:
@@ -554,8 +547,7 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
     case P_GEQUAL:
     case P_LESS:
     case P_LEQUAL:
-    case P_AND:
-    case P_OR:
+    case P_DIV:
     case P_MULT:
     case P_PLUS: {
         CNode *first_child = _compile_expression(c, scope, a, depth, expr->first, RAX_ARG, word_size);
@@ -611,11 +603,12 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
             asm_write(c, depth, "setle al\n");
             result->location.identifier = "rax";
             break;
-        case P_AND:
-            asm_fwritel(c, a, depth, "and %s, %s", RDX_ARG[word_size], RCX_ARG[word_size]);
-            break;
-        case P_OR:
-            asm_fwritel(c, a, depth, "or %s, %s", RDX_ARG[word_size], RCX_ARG[word_size]);
+        case P_DIV:
+            asm_fwritel(c, a, depth, "mov rax, rdx");
+            asm_write(c, depth, "cqo\n");
+            asm_fwritel(c, a, depth, "idiv rcx");
+            asm_fwritel(c, a, depth, "mov rdx, rax");
+            result->location.identifier = RDX_ARG[WORD64];
             break;
         case P_SHIFTL:
             asm_fwritel(c, a, depth, "shl %s, %s", RDX_ARG[word_size], RCX_ARG[WORD8]);
@@ -626,6 +619,33 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
         default:
             assert(0 && "op not implemented");
         }
+        return result;
+    }
+    case P_AND:
+    case P_OR: {
+        size_t id = ++c->label_count;
+        bool is_and = expr->type == P_AND;
+        const char *jump = is_and ? "je" : "jne";
+        const char *exit = is_and ? "false" : "true";
+
+        CNode *first_child = _compile_expression(c, scope, a, depth, expr->first, RAX_ARG, WORD64);
+        fetch_node(c, a, depth, "rax", first_child);
+        asm_write(c, depth, "cmp rax, 0\n");
+        asm_fwritel(c, a, depth, "%s .logic_%zu_%s", jump, id, exit);
+
+        CNode *second_child = _compile_expression(c, scope, a, depth, expr->second, RAX_ARG, WORD64);
+        fetch_node(c, a, depth, "rax", second_child);
+        asm_write(c, depth, "cmp rax, 0\n");
+        asm_fwritel(c, a, depth, "%s .logic_%zu_%s", jump, id, exit);
+
+        asm_fwritel(c, a, depth, "mov rax, %d", is_and ? 1 : 0);
+        asm_fwritel(c, a, depth, "jmp .logic_%zu_end", id);
+        asm_fwritel(c, a, depth, ".logic_%zu_%s:", id, exit);
+        asm_fwritel(c, a, depth, "mov rax, %d", is_and ? 0 : 1);
+        asm_fwritel(c, a, depth, ".logic_%zu_end:", id);
+
+        result->location.type = REG;
+        result->location.identifier = "rax";
         return result;
     }
     case P_FUNC:
@@ -761,39 +781,51 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
         asm_fwritel(c, a, depth, "push rax");
         CNode *index = _compile_expression(c, scope, a, depth, expr->second, RDX_ARG, word_size);
         fetch_node(c, a, depth, "rdx", index);
-        asm_fwritel(c, a, depth, "imul rdx, %d", ASM_WORD_SIZE);
+        int element_size = wordsize_index(id->expr->size);
+        asm_fwritel(c, a, depth, "imul rdx, %d", wordsize_value(element_size));
         asm_fwritel(c, a, depth, "pop rax");
         asm_fwritel(c, a, depth, "add rax, rdx");
-        asm_fwritel(c, a, depth, "xor rcx, rcx");
-        asm_fwritel(c, a, depth, "mov rcx, [rax]");
-        word_size = wordsize_index(expr->first->size);
-        asm_fwritel(c, a, depth, "mov %s, %s", out_reg[word_size], RCX_ARG[word_size]);
+        switch (element_size) {
+        case WORD8:
+            asm_fwritel(c, a, depth, "movzx rcx, byte [rax]");
+            break;
+        case WORD16:
+            asm_fwritel(c, a, depth, "movzx rcx, word [rax]");
+            break;
+        case WORD32:
+            asm_fwritel(c, a, depth, "mov ecx, dword [rax]");
+            break;
+        default:
+            asm_fwritel(c, a, depth, "mov rcx, [rax]");
+        }
+        asm_fwritel(c, a, depth, "mov %s, rcx", out_reg[WORD64]);
+        result->location.identifier = out_reg[WORD64];
         return result;
     } break;
     case P_DEREF: {
         CNode *id = _compile_expression(c, scope, a, depth, expr->first, RAX_ARG, WORD64);
         fetch_node(c, a, depth, RAX_ARG[WORD64], id);
-        asm_fwritel(c, a, depth, "mov rdx, [%s]", id->location.identifier);
+        asm_fwritel(c, a, depth, "mov rdx, [%s]", RAX_ARG[WORD64]);
         asm_fwritel(c, a, depth, "mov %s, %s", result->location.identifier, RDX_ARG[word_size]);
         return result;
     }
     case P_IF: {
-        int if_id = ++scope->if_count;
+        size_t if_id = ++c->label_count;
 
         CNode *cond = _compile_expression(c, scope, a, depth, expr->first, out_reg, word_size);
         fetch_node(c, a, depth, result->location.identifier, cond);
         asm_fwritel(c, a, depth, "cmp %s, 0", result->location.identifier);
-        asm_fwritel(c, a, depth, "je .if_%d_else", if_id);
+        asm_fwritel(c, a, depth, "je .if_%zu_else", if_id);
 
         if (expr->second) {
             _compile_expression(c, scope, a, depth + 1, expr->second, RAX_ARG, word_size);
-            asm_fwritel(c, a, depth + 1, "jmp .if_%d_end", if_id);
+            asm_fwritel(c, a, depth + 1, "jmp .if_%zu_end", if_id);
         }
-        asm_fwritel(c, a, depth, ".if_%d_else:", if_id);
+        asm_fwritel(c, a, depth, ".if_%zu_else:", if_id);
         if (expr->third) {
             _compile_expression(c, scope, a, depth + 1, expr->third, RAX_ARG, word_size);
         }
-        asm_fwritel(c, a, depth, ".if_%d_end:", if_id);
+        asm_fwritel(c, a, depth, ".if_%zu_end:", if_id);
         return result;
     }
     case P_BLOCK: {
@@ -838,7 +870,6 @@ CNode *_compile_expression(AsmCompiler *c, CScope *scope, Arena *a, int depth, E
         asm_fwritel(c, a, depth, "mov %s, %d", result->location.identifier, expr->char_value);
         return result;
     }
-    case P_DIV:
     case P_POW:
     default:
         fprintf(stderr, "Type not implemented: %d\n", expr->type);
