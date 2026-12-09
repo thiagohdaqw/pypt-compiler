@@ -1,0 +1,9 @@
+# topo
+func f(n): # depois do cabecalho
+	# dentro do bloco
+	x = n + 1 # no fim da linha
+# coluna zero dentro do bloco
+	retorne x
+
+escrevaf("%d\n", f(1)) # fim
+# ultima linha sem quebra

@@ -1,0 +1,4 @@
+se 2 e 1:
+	escreva("sim\n")
+senao
+	escreva("nao\n")

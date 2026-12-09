@@ -1,0 +1,4 @@
+func dobro(n):
+	retorne n * 2
+x = 5
+escrevaf("%d %d\n", dobro(-x), -dobro(x))

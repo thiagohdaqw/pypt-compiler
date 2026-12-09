@@ -1,0 +1,8 @@
+func zera(v, n):
+	i = 0
+	enquanto i < n:
+		v[i] = i * 2
+		i = i + 1
+a[4];
+zera(a, 4)
+escrevaf("%d %d\n", a[1], a[3])

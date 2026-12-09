@@ -1,0 +1,11 @@
+func classifica(n):
+	se n > 0:
+		se n > 10:
+			retorne 2
+		senao
+			retorne 1
+	senao
+		se n == 0:
+			retorne 0
+	retorne -1
+escrevaf("%d %d %d %d\n", classifica(50), classifica(5), classifica(0), classifica(-3))

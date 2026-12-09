@@ -1,0 +1,4 @@
+a = 0
+b = 1
+se a == 1 ou b == 1:
+	escreva("sim\n")

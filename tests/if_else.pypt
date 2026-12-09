@@ -1,0 +1,5 @@
+x = 3
+se x > 5:
+	escreva("grande\n")
+senao
+	escreva("pequeno\n")

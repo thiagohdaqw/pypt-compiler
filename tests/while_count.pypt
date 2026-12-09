@@ -1,0 +1,5 @@
+i = 0
+enquanto i < 5:
+	escrevaf("%d ", i)
+	i = i + 1
+escreva("\n")

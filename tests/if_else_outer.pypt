@@ -1,0 +1,8 @@
+func f(a, b):
+	se a:
+		se b:
+			retorne 1
+	senao
+		retorne 2
+	retorne 3
+escrevaf("%d %d %d\n", f(1, 1), f(1, 0), f(0, 1))

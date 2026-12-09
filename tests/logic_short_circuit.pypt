@@ -1,0 +1,8 @@
+func diz(v):
+	escrevaf("[%d]", v)
+	retorne v
+se diz(0) e diz(1):
+	escreva("a")
+se diz(1) ou diz(0):
+	escreva("b")
+escrevaf(" %d %d %d %d\n", 0 e 1, 3 e 4, 0 ou 0, 0 ou 5)

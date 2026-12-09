@@ -1,0 +1,6 @@
+i = 0
+enquanto i < 3:
+	v[4];
+	v[0] = i
+	i = i + 1
+escrevaf("%d\n", i)

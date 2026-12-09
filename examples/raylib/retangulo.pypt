@@ -40,9 +40,9 @@ enquanto WindowShouldClose() == 0:
 
 
 	BeginDrawing()
-	ClearBackground(gray[0])
+	ClearBackground(*gray)
 
-	DrawRectangle(x, y, retangulo_tamanho, retangulo_tamanho, red[0])
+	DrawRectangle(x, y, retangulo_tamanho, retangulo_tamanho, *red)
 
 	EndDrawing()
 

@@ -1,0 +1,5 @@
+func fat(n):
+	se n <= 1:
+		retorne 1
+	retorne n * fat(n - 1)
+escrevaf("%d\n", fat(10))

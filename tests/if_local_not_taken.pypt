@@ -1,0 +1,5 @@
+a = 1
+se a == 0:
+	z = 5
+b = 7
+escrevaf("%d\n", b)

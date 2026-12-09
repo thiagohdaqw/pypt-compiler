@@ -1,0 +1,9 @@
+func f(n):
+	s = 0
+	i = 0
+	enquanto i < n:
+		q = i * i
+		s = s + q
+		i = i + 1
+	retorne s
+escrevaf("%d\n", f(4))

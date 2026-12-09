@@ -10,7 +10,7 @@ gray[3] = 255
 
 enquanto WindowShouldClose() == 0:
 	BeginDrawing()
-	ClearBackground(gray[0])
+	ClearBackground(*gray)
 	EndDrawing()
 
 

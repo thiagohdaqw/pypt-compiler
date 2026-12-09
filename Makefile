@@ -6,7 +6,9 @@ BUILD = ./.pypt_build
 
 all: build_folder main stdlib
 
-main: build_folder src/main.c src/lexer.h
+.PHONY: all test clean
+
+main: build_folder src/main.c src/*.h src/utils/*.h
 	$(CC) $(CARGS) src/main.c -o $(OUTPUT)/main $(LARGS)
 
 stdlib: build_folder main stdlib/io.pypt
@@ -14,6 +16,9 @@ stdlib: build_folder main stdlib/io.pypt
 
 build_folder:
 	mkdir -p $(BUILD)/stdlib $(OUTPUT)
+
+test: all
+	./tests/run.sh
 
 clean:
 	rm -rf $(OUTPUT) $(BUILD)
