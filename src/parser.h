@@ -106,7 +106,7 @@ ExprNode *node_minus(Arena *a, ExprNode *value, long indentation) {
     ExprNode *node = (ExprNode *)arena_alloc(a, sizeof(*node));
     node->type = P_MINUS;
     node->first = value;
-    node->indentation;
+    node->indentation = indentation;
     return node;
 }
 
@@ -399,8 +399,10 @@ static ExprNode *_parse_prefix(Lexer *lexer, Arena *arena) {
         return _parse_while(lexer, arena);
     case T_RETURN:
         return _parse_return(lexer, arena);
-    case T_MINUS:
-        return node_minus(arena, _parser_expression(lexer, arena, 0), lexer->token.indentation);
+    case T_MINUS: {
+        long indentation = lexer->token.indentation;
+        return node_minus(arena, _parser_expression(lexer, arena, get_infix_power(T_MULT)), indentation);
+    }
     case T_OPAREN: {
         ExprNode *value = parser_parse_expression(lexer, arena);
         lexer_expect_token(lexer, T_CPAREN);
@@ -501,7 +503,8 @@ static ExprNode *_parse_block(Lexer *lexer, Arena *arena, TokenType end, long in
         Reader r = lexer_save_reader(lexer);
         ExprNode *node = parser_parse_expression(lexer, arena);
         if (node == NULL) {
-            if (lexer->token.type == end || lexer->token.type == T_END || lexer->token.type == T_EOF) {
+            if (lexer->token.type == end || lexer->token.type == T_ELSE || lexer->token.type == T_END ||
+                lexer->token.type == T_EOF) {
                 lexer_rewind_reader(lexer, r);
                 return block;
             }
@@ -576,7 +579,8 @@ static ExprNode *_parse_identifier(Lexer *lexer, Arena *arena) {
 
         Token next = lexer_peek_next_token(lexer);
         if (next.type == T_LITERAL && next.literal_value == ';') {
-            return node_array(arena, id, index, lexer->token.indentation);
+            lexer_next_token(lexer);
+            return node_array(arena, id, index, id->indentation);
         } else {
             lexer_rewind_reader(lexer, reader);
             return id;
@@ -612,7 +616,8 @@ static ExprNode *_parse_if(Lexer *lexer, Arena *arena) {
     ExprNode *then_node = _parse_block(lexer, arena, T_ELSE, indentation+1);
 
     ExprNode *else_node = NULL;
-    if (lexer_peek_next_token(lexer).type == T_ELSE) {
+    Token next = lexer_peek_next_token(lexer);
+    if (next.type == T_ELSE && next.indentation == indentation) {
         lexer_next_token(lexer);
         else_node = _parse_block(lexer, arena, T_END, indentation+1);
     }

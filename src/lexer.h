@@ -6,6 +6,7 @@
 
 #define IDENTIFIER_MAX_LENGTH 1023
 #define STRING_MAX_LENGTH 1023
+#define INDENT_MAX_DEPTH 64
 
 typedef enum token_t {
     T_EOF,
@@ -71,6 +72,9 @@ typedef struct reader {
     long col;
 
     long lastIndentation;
+
+    long indents[INDENT_MAX_DEPTH];
+    int indent_count;
 } Reader;
 
 typedef struct lexer {
@@ -127,6 +131,8 @@ bool lexer_init(Lexer *lexer, const char *path) {
     lexer->path = path;
     lexer->reader.buffer = file_read(path, &lexer->reader.size);
     lexer->reader.position = -1;
+    lexer->reader.indents[0] = 0;
+    lexer->reader.indent_count = 1;
 
     if (!lexer->reader.buffer || lexer->reader.size <= 0) {
         LEXER_ERROR_PRINT(lexer, "Failed to read %s: %s\n", path, strerror(errno));
@@ -160,12 +166,18 @@ static char next_char(Lexer *lexer) {
 }
 
 static bool skip_space(Lexer *lexer) {
-    while (!is_eof(lexer) && isspace(get_char(lexer))) {
-        if (get_char(lexer) == '\n') {
-            return true;
+    while (!is_eof(lexer)) {
+        char c = get_char(lexer);
+        if (c == '#') {
+            while (!is_eof(lexer) && get_char(lexer) != '\n') {
+                next_char(lexer);
+            }
+            continue;
+        }
+        if (c == '\n' || !isspace(c)) {
+            break;
         }
         next_char(lexer);
-
     }
     return !is_eof(lexer);
 }
@@ -200,6 +212,29 @@ static long count_indentation(Lexer *lexer) {
     return indentation;
 }
 
+static long indentation_level(Lexer *lexer, long width) {
+    Reader *r = &lexer->reader;
+
+    if (width > r->indents[r->indent_count - 1]) {
+        if (r->indent_count >= INDENT_MAX_DEPTH) {
+            LEXER_ERROR_PRINT(lexer, "Indentation deeper than %d levels\n", INDENT_MAX_DEPTH);
+            exit(1);
+        }
+        r->indents[r->indent_count++] = width;
+    }
+
+    while (width < r->indents[r->indent_count - 1]) {
+        r->indent_count--;
+    }
+
+    if (width != r->indents[r->indent_count - 1]) {
+        LEXER_ERROR_PRINT(lexer, "Indentation does not match any outer block\n");
+        exit(1);
+    }
+
+    return r->indent_count - 1;
+}
+
 static bool parse_char(Lexer *lexer) {
     next_char(lexer);
     if (is_eof(lexer)) {
@@ -210,14 +245,38 @@ static bool parse_char(Lexer *lexer) {
     lexer->token.type = T_CHAR;
     lexer->token.char_value = get_char(lexer);
 
+    if (get_char(lexer) == '\\') {
+        next_char(lexer);
+        if (is_eof(lexer)) {
+            LEXER_ERROR_PRINT(lexer, "Expected an escape character but got EOF\n");
+            return false;
+        }
+        switch (get_char(lexer)) {
+        case 'n':
+            lexer->token.char_value = '\n';
+            break;
+        case 't':
+            lexer->token.char_value = '\t';
+            break;
+        case '0':
+            lexer->token.char_value = '\0';
+            break;
+        case '\\':
+            lexer->token.char_value = '\\';
+            break;
+        case '\'':
+            lexer->token.char_value = '\'';
+            break;
+        default:
+            LEXER_ERROR_PRINT(lexer, "Unknown escape character \\%c\n", get_char(lexer));
+            return false;
+        }
+    }
+
     next_char(lexer);
     if (is_eof(lexer)) {
         LEXER_ERROR_PRINT(lexer, "Expected a ' character but got EOF\n");
         return false;
-    }
-    if (get_char(lexer) == 'n') {
-        lexer->token.char_value = '\n';
-        return true;
     }
     if (get_char(lexer) != '\'') {
         LEXER_ERROR_PRINT(lexer, "Expected a ' character but got %c\n", get_char(lexer));
@@ -427,7 +486,7 @@ bool lexer_next_token(Lexer *lexer) {
     if (get_char(lexer) == '\n') {
         skip_empty_lines(lexer);
         lexer->token.type = T_NEW_LINE;
-        lexer->token.indentation = count_indentation(lexer);
+        lexer->token.indentation = indentation_level(lexer, count_indentation(lexer));
         return true;
     }
 
