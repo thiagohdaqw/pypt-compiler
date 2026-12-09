@@ -38,7 +38,7 @@ typedef struct {
 
 typedef struct cscope_t {
     CVarMap *vars;
-    int stack_count;
+    int frame_size;
     size_t if_count;
     size_t block_count;
     size_t while_count;
@@ -118,9 +118,6 @@ static CScope cscope_create(const char *identifier, CScope *parent, const char *
     scope.parent = parent;
     scope.ret = ret;
 
-    if (parent) {
-        scope.stack_count = parent->stack_count;
-    }
     return scope;
 }
 
@@ -129,6 +126,18 @@ AsmCompiler asm_compiler_create() {
     compiler.allocator = arena_create(4 * 1024);
     compiler.main_scope = cscope_create("pypt_main", NULL, "pypt_main_ret");
     return compiler;
+}
+
+static int cscope_alloc_slots(CScope *s, int slots) {
+    while (s->parent)
+        s = s->parent;
+    s->frame_size += slots;
+    return s->frame_size;
+}
+
+static int cscope_frame_bytes(CScope *s) {
+    int bytes = s->frame_size * ASM_WORD_SIZE;
+    return (bytes + 15) & ~15;
 }
 
 static void cscope_destroy(CScope *s) {
@@ -257,7 +266,8 @@ static void _generate_data_section(AsmCompiler *c);
 void _generate_main_section(AsmCompiler *c) {
     asm_write(c, 0, "pypt_main:\n");
     asm_write(c, 1, "push rbp\n");
-    asm_write(c, 1, "mov rbp, rsp\n\n");
+    asm_write(c, 1, "mov rbp, rsp\n");
+    asm_write(c, 1, "sub rsp, pypt_main?frame\n\n");
 
     CNode *result = NULL;
 
@@ -285,7 +295,8 @@ void _generate_main_section(AsmCompiler *c) {
     asm_write(c, 0, "pypt_main_ret:\n");
     asm_write(c, 1, "mov rsp, rbp\n");
     asm_write(c, 1, "pop rbp\n");
-    asm_write(c, 1, "ret\n\n");
+    asm_write(c, 1, "ret\n");
+    asm_fwritel(c, &c->allocator, 0, "pypt_main?frame = %d\n", cscope_frame_bytes(&c->main_scope));
 }
 
 void asm_compiler_generate_assembly(AsmCompiler *c, bool output_main) {
@@ -408,14 +419,15 @@ static void _assign_var(AsmCompiler *c, CScope *s, Arena *a, int depth, CNode *i
         return;
     }
 
-    fetch_node(c, a, depth, "rax", value);
-    asm_write(c, depth, "push rax\n");
-
     shput(current->vars, identifier->expr->string_value, identifier);
 
+    fetch_node(c, a, depth, "rax", value);
+
     identifier->location.type = ADDR;
-    identifier->location.stack_index = ++s->stack_count;
+    identifier->location.stack_index = cscope_alloc_slots(s, 1);
     identifier->location.identifier = arena_strformat(a, "rbp-%d", ASM_WORD_SIZE * identifier->location.stack_index);
+
+    asm_fwritel(c, a, depth, "mov [%s], rax", identifier->location.identifier);
 }
 
 static void _create_array(AsmCompiler *c, CScope *s, Arena *a, int depth, CNode *identifier, int length) {
@@ -431,17 +443,15 @@ static void _create_array(AsmCompiler *c, CScope *s, Arena *a, int depth, CNode 
     int word_size = wordsize_index(identifier->expr->size);
 
     int block_size = length * wordsize_value(word_size);
-    int block_allocation = (ASM_WORD_SIZE + block_size) / ASM_WORD_SIZE;
+    int data_slots = (block_size + ASM_WORD_SIZE - 1) / ASM_WORD_SIZE;
 
-    asm_fwritel(c, a, depth, "sub rsp, %d", block_allocation * ASM_WORD_SIZE);
-    asm_fwritel(c, a, depth, "mov %s, rsp", RAX_ARG[WORD64]);
-    asm_fwritel(c, a, depth, "push %s", RAX_ARG[WORD64]);
-
-    s->stack_count = s->stack_count + block_allocation + 1;
-    identifier->location.stack_index = s->stack_count;
+    int data_base = cscope_alloc_slots(s, data_slots);
+    identifier->location.stack_index = cscope_alloc_slots(s, 1);
     identifier->location.type = ADDR;
-
     identifier->location.identifier = arena_strformat(a, "rbp-%d", ASM_WORD_SIZE * identifier->location.stack_index);
+
+    asm_fwritel(c, a, depth, "lea rax, [rbp-%d]", ASM_WORD_SIZE * data_base);
+    asm_fwritel(c, a, depth, "mov [%s], rax", identifier->location.identifier);
 
     shput(s->vars, identifier->expr->string_value, identifier);
 }
@@ -451,7 +461,8 @@ void _compile_func(AsmCompiler *c, CScope *s, Arena *a, int depth, ExprNode *exp
 
     asm_fwrite(c, a, depth, "%s%s:\n", prefix, expr->string_value);
     asm_write(c, depth + 1, "push rbp\n");
-    asm_write(c, depth + 1, "mov rbp, rsp\n\n");
+    asm_write(c, depth + 1, "mov rbp, rsp\n");
+    asm_fwrite(c, a, depth + 1, "sub rsp, %s%s?frame\n\n", prefix, expr->string_value);
 
     CScope func_scope =
         cscope_create(expr->string_value, NULL, arena_strformat(a, "%s%s_ret", prefix, expr->string_value));
@@ -495,6 +506,7 @@ void _compile_func(AsmCompiler *c, CScope *s, Arena *a, int depth, ExprNode *exp
     asm_write(c, depth + 1, "mov rsp, rbp\n");
     asm_write(c, depth + 1, "pop rbp\n");
     asm_write(c, depth + 1, "ret\n");
+    asm_fwrite(c, a, depth, "%s%s?frame = %d\n", prefix, expr->string_value, cscope_frame_bytes(&func_scope));
     asm_fwrite(c, a, depth + 1, "; END %s%s\n\n", prefix, expr->string_value);
 
     cscope_destroy(&func_scope);
